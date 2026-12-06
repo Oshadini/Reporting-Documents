@@ -1,0 +1,111 @@
+# PDF Report Change Analyzer (POC)
+
+A Streamlit proof of concept for comparing machine-readable PDF reports before
+and after a system change. It keeps extraction and deterministic comparison
+local. Gemini is optional and automatically triages detected differences when
+an API key is configured; the PDFs are never uploaded to Gemini.
+
+## What this POC does
+
+- Extracts page dimensions, text lines, line bounding boxes/font sizes, simple
+  key-value fields, and table-like rows into a shared document representation.
+- Compares normalized key fields and report text, checks configured required
+  terms, detects page-count/page-size and text-margin/position changes, overlapping
+  blocks, and text outside page bounds.
+- Carries page provenance into separate `before_page` and `after_page` fields for
+  content, table, required-text, formula, and layout findings. Findings about
+  added/removed pages point to the first changed page in the relevant document;
+  added or removed content has a page number only on the side where it exists.
+- Runs template-configured arithmetic checks (the sample account statement
+  checks opening balance + credits - debits = closing balance).
+- Provides a configured fingerprint-based archetype suggestion with manual
+  override; keeps comparison results while filtering by gap category and severity,
+  and exports JSON.
+- Optionally asks Gemini to assess the potential impact area for up to 20 findings:
+  financial, customer, regulatory/compliance, operational, presentation-only, or
+  unclear. The triage view includes an overall summary, impact-area counts, an
+  evidence-based rationale, and a suggested reviewer check for each finding.
+  Treat its output as advisory, not a control decision.
+
+This demonstrates the scalable pattern: shared extraction/diff code plus
+configuration for report archetypes, rather than a parser per report type. The
+included starter archetypes are account/GL statements, customer letters/notices,
+tabular schedules/advices, and generic reports. Auto-detection is a starter
+fingerprint match, not a trained classifier. New report types still need
+business-owned template settings and validation against representative PDFs.
+
+## Setup on Windows
+
+From this directory in PowerShell:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .streamlit\secrets.toml.example .streamlit\secrets.toml
+```
+
+Paste your Google AI Studio key into `.streamlit\secrets.toml`:
+
+```toml
+GEMINI_API_KEY = "your-key"
+```
+
+That file is git-ignored. Alternatively set `GEMINI_API_KEY` in the process
+environment. To choose another model, set `GEMINI_MODEL`; the default is
+`gemini-3.5-flash-lite`, Google's current stable, cost-efficient model intended
+for document parsing. Google currently lists free-tier input/output for this
+model, subject to availability and quotas. Its free tier may use submitted
+content to improve Google products. Do not send confidential bank/customer
+data under free-tier terms without explicit organizational/legal approval.
+Reconfirm model access, quotas, and terms in Google AI Studio before use.
+
+Start the app:
+
+```powershell
+streamlit run app.py
+```
+
+Run the local tests:
+
+```powershell
+python -m unittest discover -s tests
+```
+
+## Demo inputs
+
+Open **Try the built-in synthetic statement example** in the app and use the
+download buttons to save `before.pdf` and `after.pdf`, or click **Compare
+built-in demo pair** directly. The after-version deliberately has an incorrect
+closing balance and a missing `Member FDIC` footer. The arithmetic check and
+required-footer rule should flag both.
+
+## Gemini and sensitive banking data
+
+When a Gemini API key is configured, triage runs automatically after a
+comparison. Google's current free-tier terms state that submitted content may
+be used to improve its products. Confirm that the documents and extracted
+changes are approved for that processing by Google under your organization's
+data-protection, vendor, retention, and regulatory requirements. The app sends
+only up to 20 finding snippets, not complete reports, and masks email
+addresses, phone-like strings, and long digit identifiers. Redaction is
+best-effort: snippets may still contain sensitive information. Use
+synthetic/de-identified inputs for the POC; never treat regex masking as an
+approval or a complete PII control.
+
+When Gemini is not configured, all local deterministic checks continue to work.
+
+## Scope and next steps before production
+
+This POC accepts text-based PDFs only. It does not OCR scans, infer business
+intent, reconcile against a source system, or guarantee that arbitrary PDF
+tables are parsed correctly. Table-like row detection is heuristic. The
+included statement arithmetic rule is a template example, not a universal
+accounting rule.
+
+For production, add approved OCR/layout extraction where needed, robust table
+recognition, template versioning/ownership, source-system reconciliation,
+field-level expected tolerances, reviewer disposition/audit trails, access
+controls, encrypted storage, retention policy, model governance, and measured
+precision/recall on representative reports. Validate all required disclosures
+and equations with business/control owners.

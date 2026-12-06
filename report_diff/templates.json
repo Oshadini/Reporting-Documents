@@ -1,0 +1,113 @@
+{
+  "account_statement": {
+    "label": "Account / GL statement",
+    "fingerprint_terms": [
+      "account statement",
+      "opening balance",
+      "closing balance"
+    ],
+    "required_terms": [
+      "Opening Balance",
+      "Closing Balance",
+      "Total Credits",
+      "Total Debits"
+    ],
+    "required_footer_terms": [
+      "Member FDIC"
+    ],
+    "critical_labels": [
+      "opening_balance",
+      "closing_balance",
+      "total_credits",
+      "total_debits",
+      "ending_balance",
+      "total"
+    ],
+    "key_aliases": {
+      "opening balance": "opening_balance",
+      "closing balance": "closing_balance",
+      "ending balance": "closing_balance",
+      "total credits": "total_credits",
+      "total debits": "total_debits"
+    },
+    "row_key_pattern": "^\\s*(\\d{4}-\\d{2}-\\d{2})\\b",
+    "layout_tolerance_pt": 12,
+    "validation_rules": [
+      {
+        "name": "Closing balance equation",
+        "inputs": [
+          "opening_balance",
+          "total_credits",
+          "total_debits"
+        ],
+        "operators": [
+          1,
+          1,
+          -1
+        ],
+        "output": "closing_balance",
+        "tolerance": 0.01
+      }
+    ]
+  },
+  "customer_letter": {
+    "label": "Customer letter / notice",
+    "fingerprint_terms": [
+      "Dear Customer",
+      "Important information",
+      "Notice"
+    ],
+    "required_terms": [
+      "Date"
+    ],
+    "required_footer_terms": [
+      "Important information"
+    ],
+    "critical_labels": [
+      "amount",
+      "due_date",
+      "interest_rate",
+      "effective_date"
+    ],
+    "key_aliases": {
+      "due date": "due_date",
+      "interest rate": "interest_rate",
+      "effective date": "effective_date"
+    },
+    "layout_tolerance_pt": 12,
+    "validation_rules": []
+  },
+  "tabular_schedule": {
+    "label": "Tabular schedule / advice",
+    "fingerprint_terms": [
+      "Schedule",
+      "Grand Total",
+      "Advice"
+    ],
+    "required_terms": [
+      "Total"
+    ],
+    "required_footer_terms": [],
+    "critical_labels": [
+      "total",
+      "grand_total",
+      "amount"
+    ],
+    "key_aliases": {
+      "grand total": "grand_total"
+    },
+    "row_key_pattern": "^\\s*(\\d{4}-\\d{2}-\\d{2}|[A-Z]{2,}-?\\d+)\\b",
+    "layout_tolerance_pt": 12,
+    "validation_rules": []
+  },
+  "generic": {
+    "label": "Generic report",
+    "fingerprint_terms": [],
+    "required_terms": [],
+    "required_footer_terms": [],
+    "critical_labels": [],
+    "key_aliases": {},
+    "layout_tolerance_pt": 12,
+    "validation_rules": []
+  }
+}
