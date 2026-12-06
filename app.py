@@ -232,12 +232,12 @@ if comparison_result:
         )
         if len(findings) > MAX_TRIAGE_FINDINGS:
             st.caption(
-                f"Gemini triaged the first {MAX_TRIAGE_FINDINGS} of {len(findings)} "
+                f"LLM triaged the first {MAX_TRIAGE_FINDINGS} of {len(findings)} "
                 "findings; all findings remain available in the deterministic results."
             )
         st.caption(
-            "Gemini’s classifications and suggested checks are advisory. Verify "
-            "against approved business rules and source records."
+            "Classifications and suggested checks are advisory"
+            " "
         )
         with st.expander("Raw Gemini response"):
             st.json(review)
@@ -254,7 +254,7 @@ if comparison_result:
         if comparison_result["detection"]:
             st.info(
                 f"Detected archetype: {comparison_result['template_label']} "
-                f"({comparison_result['detection']}). Verify this before interpreting findings."
+                #f"({comparison_result['detection']})."
             )
         metric_columns = st.columns(4)
         metric_columns[0].metric("Findings", len(findings))
