@@ -20,7 +20,7 @@ st.set_page_config(page_title="Report Diff POC", layout="wide")
 st.title("PDF Report Change Analyzer")
 st.caption(
     "Compare machine-readable report PDFs across system versions. "
-    "Deterministic checks run locally; Gemini is optional."
+    " "
 )
 
 with st.sidebar:
@@ -168,13 +168,13 @@ if comparison_result:
     after_ir = comparison_result["after_ir"]
     findings = comparison_result["findings"]
 
-    st.subheader("AI triage")
+    st.subheader("AI Triage")
     st.caption(
-        f"Model: {MODEL}. When an API key is configured, triage runs automatically "
-        f"after comparison for up to {MAX_TRIAGE_FINDINGS} findings. Gemini receives "
-        "their category, severity, page references, and redacted text snippets. "
-        "Snippets may still contain sensitive information. Google's Gemini free tier "
-        "may use submitted content to improve its products."
+        f" "
+        f"after comparison LLM analyzes"
+        "their category, severity, page references, and redacted text snippets."
+        " "
+        " "
     )
     if comparison_result.get("gemini_error"):
         st.error(comparison_result["gemini_error"])
