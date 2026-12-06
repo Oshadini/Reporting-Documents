@@ -17,7 +17,7 @@ TEMPLATES = json.loads((ROOT / "report_diff" / "templates.json").read_text(encod
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 st.set_page_config(page_title="Report Diff POC", layout="wide")
-st.title("PDF Report Change Analyzer")
+st.title("PDF Report Change Analyzer", text_alignment="center")
 st.caption(
     "Compare machine-readable report PDFs across system versions. "
     " "
@@ -168,10 +168,10 @@ if comparison_result:
     after_ir = comparison_result["after_ir"]
     findings = comparison_result["findings"]
 
-    st.subheader("AI Triage")
+    st.subheader("AI Review")
     st.caption(
         f" "
-        f"after comparison LLM analyzes"
+        f"After comparison LLM analyzes "
         "their category, severity, page references, and redacted text snippets."
         " "
         " "
