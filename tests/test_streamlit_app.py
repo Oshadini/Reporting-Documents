@@ -16,6 +16,32 @@ def make_pdf(lines):
 
 
 class StreamlitAppTests(unittest.TestCase):
+    def test_visual_pdf_review_renders_highlighted_pages(self):
+        app_path = Path(__file__).parents[1] / "app.py"
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            app = AppTest.from_file(str(app_path), default_timeout=30).run()
+            next(
+                button
+                for button in app.button
+                if button.label == "Compare built-in demo pair"
+            ).click().run()
+            next(
+                button
+                for button in app.button
+                if button.label == "Show deterministic comparison"
+            ).click().run()
+
+            app.toggle[0].set_value(True).run()
+
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.image), 2)
+        self.assertTrue(
+            any(
+                "matching text region(s) highlighted" in caption.value
+                for caption in app.caption
+            )
+        )
+
     def test_existing_comparison_without_gemini_status_fields_renders(self):
         app_path = Path(__file__).parents[1] / "app.py"
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):

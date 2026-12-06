@@ -11,6 +11,7 @@ from google.genai.errors import APIError
 
 from report_diff.core import classify_template, compare_documents, extract_pdf
 from report_diff.gemini_review import MAX_TRIAGE_FINDINGS, review_findings
+from report_diff.visual import PageSide, render_finding_page
 
 ROOT = Path(__file__).parent
 TEMPLATES = json.loads((ROOT / "report_diff" / "templates.json").read_text(encoding="utf-8"))
@@ -90,7 +91,9 @@ run_uploads = st.button("Compare uploaded PDFs", type="primary")
 if run_demo or run_uploads:
     st.session_state.pop("comparison_result", None)
     st.session_state.pop("category_filter", None)
+    st.session_state.pop("visual_finding", None)
     st.session_state["show_deterministic_comparison"] = False
+    st.session_state["show_visual_review"] = False
     if run_demo:
         before_bytes, after_bytes = demo_before, demo_after
         before_name, after_name = "before.pdf", "after.pdf"
@@ -151,6 +154,8 @@ if run_demo or run_uploads:
 
     st.session_state["comparison_result"] = {
         "findings": findings,
+        "before_pdf": before_bytes,
+        "after_pdf": after_bytes,
         "before_ir": before_ir,
         "after_ir": after_ir,
         "before_name": before_name,
@@ -276,9 +281,12 @@ if comparison_result:
             "Changing this filter keeps the current comparison. Click a compare button "
             "after changing PDFs or the report archetype."
         )
-        visible_findings = [
-            item for item in findings if item["category"] in selected_categories
+        visible_finding_indices = [
+            index
+            for index, item in enumerate(findings)
+            if item["category"] in selected_categories
         ]
+        visible_findings = [findings[index] for index in visible_finding_indices]
         if visible_findings:
             st.dataframe(
                 visible_findings,
@@ -300,6 +308,89 @@ if comparison_result:
                 "report-diff-findings.json",
                 "application/json",
             )
+            st.toggle(
+                "Inspect gaps on the PDF pages",
+                key="show_visual_review",
+            )
+            if st.session_state["show_visual_review"]:
+                finding_options = [
+                    (
+                        f"{finding_index + 1}. {finding['title']} "
+                        f"(before: {finding['before_page'] or '—'}, "
+                        f"after: {finding['after_page'] or '—'})"
+                    )
+                    for finding_index, finding in zip(
+                        visible_finding_indices, visible_findings
+                    )
+                ]
+                if st.session_state.get("visual_finding") not in finding_options:
+                    st.session_state.pop("visual_finding", None)
+                selected_option = st.selectbox(
+                    "Select a finding to inspect",
+                    options=finding_options,
+                    key="visual_finding",
+                )
+                selected_index = finding_options.index(selected_option)
+                selected_finding = findings[visible_finding_indices[selected_index]]
+                page_columns = st.columns(2)
+                page_views: tuple[tuple[PageSide, Any, str], ...] = (
+                    ("before", page_columns[0], "Before PDF"),
+                    ("after", page_columns[1], "After PDF"),
+                )
+                for side, column, label in page_views:
+                    page_number = selected_finding[f"{side}_page"]
+                    with column:
+                        st.markdown(
+                            f"#### {label}"
+                            + (
+                                f" · page {page_number}"
+                                if page_number is not None
+                                else ""
+                            )
+                        )
+                        if page_number is None:
+                            st.info("This finding has no page reference for this PDF.")
+                            continue
+                        image, highlight_kind, region_count = render_finding_page(
+                            comparison_result[f"{side}_pdf"],
+                            comparison_result[f"{side}_ir"],
+                            selected_finding,
+                            side,
+                            comparison_result[
+                                "after_ir" if side == "before" else "before_ir"
+                            ],
+                        )
+                        alt_detail = (
+                            "with a highlighted text region"
+                            if highlight_kind == "text"
+                            else "with the text area outlined"
+                            if highlight_kind == "content"
+                            else "with the page boundary highlighted"
+                            if highlight_kind == "page"
+                            else "without a precise text highlight"
+                        )
+                        st.image(
+                            image,
+                            width="stretch",
+                            alt=f"{label}, page {page_number}, {alt_detail}.",
+                        )
+                        if highlight_kind == "text":
+                            st.caption(
+                                f"{region_count} matching text region(s) highlighted."
+                            )
+                        elif highlight_kind == "content":
+                            st.caption(
+                                "Outlined the page's text area for this margin finding."
+                            )
+                        elif highlight_kind == "page":
+                            st.caption(
+                                "Highlighted the page boundary for this structural finding."
+                            )
+                        else:
+                            st.info(
+                                "The page is shown, but no exact text region could be "
+                                "matched for this finding."
+                            )
         elif not findings:
             st.success("No differences detected by the configured checks.")
         else:

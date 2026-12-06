@@ -12,6 +12,8 @@ an API key is configured; the PDFs are never uploaded to Gemini.
 - Compares normalized key fields and report text, checks configured required
   terms, detects page-count/page-size and text-margin/position changes, overlapping
   blocks, and text outside page bounds.
+- Offers a visual review of referenced before/after PDF pages, highlighting
+  matching text or the relevant content area/page boundary when available.
 - Carries page provenance into separate `before_page` and `after_page` fields for
   content, table, required-text, formula, and layout findings. Findings about
   added/removed pages point to the first changed page in the relevant document;
