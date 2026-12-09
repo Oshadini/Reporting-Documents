@@ -28,6 +28,11 @@ an API key is configured; the PDFs are never uploaded to Gemini.
   unclear. The triage view includes an overall summary, impact-area counts, an
   evidence-based rationale, and a suggested reviewer check for each finding.
   Treat its output as advisory, not a control decision.
+- Adds a separate Jira Cloud page for loading an issue by key or URL. It reads
+  the description plus relevant acceptance-criteria/requirement custom fields and
+  optionally asks Gemini whether each PDF finding is expected by Jira, conflicts
+  with an explicit Jira requirement, or is not specified/unclear. Existing
+  deterministic findings are preserved; Jira-based classification is advisory.
 
 This demonstrates the scalable pattern: shared extraction/diff code plus
 configuration for report archetypes, rather than a parser per report type. The
@@ -54,13 +59,44 @@ GEMINI_API_KEY = "your-key"
 ```
 
 That file is git-ignored. Alternatively set `GEMINI_API_KEY` in the process
-environment. To choose another model, set `GEMINI_MODEL`; the default is
-`gemini-3.5-flash-lite`, Google's current stable, cost-efficient model intended
-for document parsing. Google currently lists free-tier input/output for this
-model, subject to availability and quotas. Its free tier may use submitted
-content to improve Google products. Do not send confidential bank/customer
-data under free-tier terms without explicit organizational/legal approval.
-Reconfirm model access, quotas, and terms in Google AI Studio before use.
+environment. To choose another primary model, set `GEMINI_MODEL`; the default is
+`gemini-3.5-flash-lite`. If that model responds with HTTP 503, the app retries
+once with `gemini-3.1-flash-lite`, a model Google lists with free-tier input and
+output. Set `GEMINI_FALLBACK_MODEL` to choose a different fallback. Model
+availability and free-tier quotas still depend on your project and can change;
+the fallback cannot bypass exhausted account-wide quotas. Free-tier usage may
+use submitted content to improve Google products. Do not send confidential
+bank/customer data under free-tier terms without explicit
+organizational/legal approval. Reconfirm model access, quotas, and terms in
+Google AI Studio before use.
+
+## Jira Cloud requirements
+
+Configure Jira Cloud credentials through environment variables (recommended)
+or the `[jira]` section of Streamlit secrets. For example, in PowerShell:
+
+```powershell
+$env:JIRA_BASE_URL = "https://your-site.atlassian.net"
+$env:JIRA_EMAIL = "reviewer@example.com"
+$env:JIRA_API_TOKEN = "your-jira-api-token"
+```
+
+Equivalent Streamlit secrets:
+
+```toml
+[jira]
+base_url = "https://your-site.atlassian.net"
+email = "reviewer@example.com"
+api_token = "your-jira-api-token"
+```
+
+Open **Jira requirements**, load the issue key or URL, then compare PDFs on the
+PDF comparison page. If a comparison already exists, the Jira page also offers
+an explicit action to assess it against the loaded issue. Jira text is bounded
+and redacted before being sent to Gemini; redaction is best-effort. The configured
+Gemini provider receives selected Jira requirement text and finding snippets
+whenever an assessment runs. Confirm this processing is approved for your
+organization before using confidential Jira or report data.
 
 Start the app:
 

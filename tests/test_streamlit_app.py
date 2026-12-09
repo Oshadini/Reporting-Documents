@@ -16,6 +16,211 @@ def make_pdf(lines):
 
 
 class StreamlitAppTests(unittest.TestCase):
+    def test_jira_requirements_page_is_available_without_changing_main_comparison(self):
+        app_path = Path(__file__).parents[1] / "app.py"
+        app = AppTest.from_file(str(app_path), default_timeout=30).run()
+        self.assertFalse(app.exception)
+        self.assertTrue(
+            any(
+                element.value == "Configure Jira requirements"
+                for element in app.page_link
+            )
+        )
+
+        app.switch_page("app_pages/jira_requirements.py").run()
+
+        self.assertFalse(app.exception)
+        self.assertIn("Jira requirements", [header.value for header in app.title])
+        self.assertTrue(app.warning)
+        self.assertTrue(
+            any(
+                element.value == "Back to PDF comparison"
+                for element in app.page_link
+            )
+        )
+
+    def test_jira_page_loads_and_displays_issue_requirements(self):
+        app_path = Path(__file__).parents[1] / "app.py"
+        issue = {
+            "key": "PROJ-123",
+            "url": "https://example.atlassian.net/browse/PROJ-123",
+            "summary": "Include the required notice",
+            "issue_type": "Story",
+            "status": "In Progress",
+            "requirement_fields": ["Acceptance Criteria"],
+            "requirement_fields_truncated": False,
+            "requirements": "Acceptance criteria: include the required notice.",
+            "requirements_truncated": False,
+        }
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "JIRA_BASE_URL": "https://example.atlassian.net",
+                    "JIRA_EMAIL": "reviewer@example.com",
+                    "JIRA_API_TOKEN": "test-token",
+                },
+            ),
+            patch(
+                "report_diff.jira.fetch_jira_issue",
+                return_value=issue,
+            ) as fetch_issue,
+        ):
+            app = AppTest.from_file(str(app_path), default_timeout=30).run()
+            app.switch_page("app_pages/jira_requirements.py").run()
+            app.text_input(key="jira_issue_input").set_value("PROJ-123")
+            app.form_submit_button[0].click().run()
+
+        self.assertFalse(app.exception)
+        fetch_issue.assert_called_once()
+        self.assertEqual(app.session_state["jira_issue"]["key"], "PROJ-123")
+        self.assertTrue(
+            any(
+                item.value == "Acceptance criteria: include the required notice."
+                for item in app.text
+            )
+        )
+
+    def test_comparison_uses_loaded_jira_requirements_for_advisory_assessment(self):
+        app_path = Path(__file__).parents[1] / "app.py"
+        issue = {
+            "key": "PROJ-123",
+            "url": "https://example.atlassian.net/browse/PROJ-123",
+            "summary": "Include the required notice",
+            "requirements": "Acceptance criteria: include the required notice.",
+        }
+        review = {
+            "overall_summary": "The notice is expected by Jira.",
+            "triage": [
+                {
+                    "id": 1,
+                    "outcome": "expected_by_requirement",
+                    "rationale": "The candidate includes the required notice.",
+                    "requirement_evidence": "Acceptance criteria requires the notice.",
+                    "reviewer_action": "Verify the notice with the story owner.",
+                }
+            ],
+        }
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch(
+                "report_diff.gemini_review.review_findings",
+                return_value={
+                    "overall_summary": "Review the findings.",
+                    "triage": [],
+                },
+            ),
+            patch(
+                "report_diff.gemini_review.review_findings_against_requirements",
+                return_value=review,
+            ) as jira_review,
+        ):
+            app = AppTest.from_file(str(app_path), default_timeout=30)
+            app.session_state["jira_issue"] = issue
+            app.run()
+            next(
+                button
+                for button in app.button
+                if button.label == "Compare built-in demo pair"
+            ).click().run()
+
+        self.assertFalse(app.exception)
+        jira_review.assert_called_once()
+        self.assertEqual(
+            app.session_state["comparison_result"]["jira_issue_key"], "PROJ-123"
+        )
+        self.assertTrue(
+            any(header.value == "Jira requirement assessment" for header in app.subheader)
+        )
+        self.assertTrue(
+            any(
+                item.value == "The notice is expected by Jira."
+                for item in app.markdown
+            )
+        )
+
+    def test_jira_page_displays_per_finding_assessment_results(self):
+        app_path = Path(__file__).parents[1] / "app_pages" / "jira_requirements.py"
+        issue = {
+            "key": "PROJ-123",
+            "url": "https://example.atlassian.net/browse/PROJ-123",
+            "summary": "Include the required notice",
+            "issue_type": "Story",
+            "status": "In Progress",
+            "requirement_fields": ["Acceptance Criteria"],
+            "requirement_fields_truncated": False,
+            "requirements": "Acceptance criteria: include the required notice.",
+            "requirements_truncated": False,
+        }
+        review = {
+            "overall_summary": "One finding is expected by Jira.",
+            "triage": [
+                {
+                    "id": 1,
+                    "outcome": "expected_by_requirement",
+                    "rationale": "The candidate includes the required notice.",
+                    "requirement_evidence": "Acceptance criteria requires the notice.",
+                    "reviewer_action": "Verify the notice with the story owner.",
+                }
+            ],
+        }
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch(
+                "streamlit.page_link",
+                return_value=None,
+            ),
+            patch(
+                "report_diff.gemini_review.review_findings_against_requirements",
+                return_value=review,
+            ) as jira_review,
+        ):
+            app = AppTest.from_file(str(app_path), default_timeout=30)
+            app.session_state["jira_issue"] = issue
+            app.session_state["comparison_result"] = {
+                "before_name": "before.pdf",
+                "after_name": "after.pdf",
+                "findings": [
+                    {
+                        "title": "Required notice added",
+                        "category": "Content",
+                        "severity": "Medium",
+                    }
+                ],
+            }
+            app.run()
+            next(
+                button
+                for button in app.button
+                if button.label == "Assess current comparison against Jira"
+            ).click().run()
+
+        self.assertFalse(app.exception)
+        jira_review.assert_called_once()
+        self.assertTrue(
+            any(header.value == "Jira assessment results" for header in app.subheader)
+        )
+        self.assertTrue(
+            any(
+                metric.label == "Valid Gaps based on Jira" and metric.value == "1"
+                for metric in app.metric
+            )
+        )
+        result_table = next(
+            dataframe.value
+            for dataframe in app.dataframe
+            if "Requirement evidence" in dataframe.value.columns
+        )
+        self.assertEqual(
+            result_table.iloc[0]["Finding"],
+            "Required notice added",
+        )
+        self.assertEqual(result_table.iloc[0]["Finding ID"], 1)
+        self.assertEqual(
+            result_table.iloc[0]["Requirement evidence"],
+            "Acceptance criteria requires the notice.",
+        )
+
     def test_visual_pdf_review_renders_highlighted_pages(self):
         app_path = Path(__file__).parents[1] / "app.py"
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
@@ -62,7 +267,7 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(
             [header.value for header in app.subheader],
-            ["Optional Gemini triage"],
+            ["AI Review"],
         )
 
     def test_filtering_categories_keeps_comparison_visible(self):
@@ -104,7 +309,7 @@ class StreamlitAppTests(unittest.TestCase):
         )
         self.assertEqual(
             [header.value for header in app.subheader],
-            ["Optional Gemini triage"],
+            ["AI Review"],
         )
         show_deterministic_button = next(
             button
@@ -116,7 +321,7 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertEqual(len(app.dataframe), 2)
         self.assertEqual(
             [header.value for header in app.subheader],
-            ["Optional Gemini triage", "Deterministic comparison"],
+            ["AI Review", "Deterministic comparison"],
         )
 
         category_filter = next(
@@ -133,6 +338,8 @@ class StreamlitAppTests(unittest.TestCase):
             for dataframe in app.dataframe
             if "category" in dataframe.value.columns
         )
+        self.assertIn("Finding ID", findings_dataframe.value.columns)
+        self.assertTrue(findings_dataframe.value["Finding ID"].is_unique)
         self.assertEqual(
             set(findings_dataframe.value["category"]),
             {"Header/Footer"},

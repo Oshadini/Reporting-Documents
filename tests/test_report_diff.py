@@ -132,6 +132,112 @@ class ReportDiffTests(unittest.TestCase):
             any(item["title"] == "Matching text block moved" for item in findings)
         )
 
+    def test_reordered_page_text_does_not_create_unchanged_line_gaps(self):
+        before = extract_pdf(
+            make_pdf(
+                [
+                    "Withdrawals",
+                    "(INR)",
+                    "Deposits",
+                    "(INR)",
+                    "Balance",
+                    "(INR)",
+                    "Standard Charge (INR)",
+                ]
+            ),
+            "before.pdf",
+            TEMPLATE,
+        )
+        after = extract_pdf(
+            make_pdf(
+                [
+                    "Balance",
+                    "(INR)",
+                    "Withdrawals",
+                    "(INR)",
+                    "Deposits",
+                    "(INR)",
+                    "Standard Charge",
+                    "(INR)",
+                ]
+            ),
+            "after.pdf",
+            TEMPLATE,
+        )
+
+        findings = compare_documents(before, after, TEMPLATE)
+
+        self.assertFalse(
+            any(
+                item["title"] == "Report text changed"
+                and (
+                    item["before"] == "(INR)"
+                    or item["after"] == "(INR)"
+                    or item["before"] == "Standard Charge (INR)"
+                )
+                for item in findings
+            ),
+            findings,
+        )
+
+    def test_reordered_transaction_reference_numbers_are_not_key_field_changes(self):
+        before = extract_pdf(
+            make_pdf(
+                [
+                    "Transfer REF",
+                    "NO:-209223188031-PRADEEP",
+                    "Transfer REF",
+                    "NO:-209300190136-PRADEEP",
+                ]
+            ),
+            "before.pdf",
+            TEMPLATE,
+        )
+        after = extract_pdf(
+            make_pdf(
+                [
+                    "Transfer REF",
+                    "NO:-209300190136-PRADEEP",
+                    "Transfer REF",
+                    "NO:-209223188031-PRADEEP",
+                ]
+            ),
+            "after.pdf",
+            TEMPLATE,
+        )
+
+        findings = compare_documents(before, after, TEMPLATE)
+
+        self.assertNotIn("no", before["key_values"])
+        self.assertNotIn("no", after["key_values"])
+        self.assertFalse(
+            any(item["title"] == "Key field changed: no" for item in findings),
+            findings,
+        )
+
+    def test_identical_report_text_moved_to_another_page_is_not_a_gap(self):
+        before = extract_pdf(
+            make_multi_page_pdf([["I subscribe to Bank"], []]),
+            "before.pdf",
+            TEMPLATE,
+        )
+        after = extract_pdf(
+            make_multi_page_pdf([[], ["I subscribe to Bank"]]),
+            "after.pdf",
+            TEMPLATE,
+        )
+
+        findings = compare_documents(before, after, TEMPLATE)
+
+        self.assertFalse(
+            any(
+                item["title"] == "Report text changed"
+                and "I subscribe to Bank" in (item["before"] + item["after"])
+                for item in findings
+            ),
+            findings,
+        )
+
     def test_detects_required_footer_moved_into_body(self):
         template = {
             **TEMPLATE,

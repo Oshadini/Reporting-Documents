@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,7 +37,10 @@ def _extract_key_value(line: str, aliases: dict[str, str]) -> tuple[str, str] | 
     match = _KEY_VALUE.match(line)
     if not match or not match.group(2).strip():
         return None
-    return _canonical_label(match.group(1), aliases), match.group(2).strip()
+    key = _canonical_label(match.group(1), aliases)
+    if key == "no":
+        return None
+    return key, match.group(2).strip()
 
 
 def extract_pdf(pdf_bytes: bytes, filename: str, template: dict[str, Any]) -> dict[str, Any]:
@@ -620,6 +623,49 @@ def compare_documents(
 
     old_lines = before_doc["lines"]
     new_lines = after_doc["lines"]
+    old_line_occurrences: dict[str, list[int]] = defaultdict(list)
+    new_line_occurrences: dict[str, list[int]] = defaultdict(list)
+    old_text_counts: Counter[str] = Counter()
+    new_text_counts: Counter[str] = Counter()
+    for line_index, line in enumerate(old_lines):
+        if line in before_doc["key_value_lines"] or line in before_doc["table_rows"]:
+            continue
+        key = _normalise_text(line)
+        old_line_occurrences[key].append(line_index)
+        old_text_counts[key] += 1
+    for line_index, line in enumerate(new_lines):
+        if line in after_doc["key_value_lines"] or line in after_doc["table_rows"]:
+            continue
+        key = _normalise_text(line)
+        new_line_occurrences[key].append(line_index)
+        new_text_counts[key] += 1
+
+    unmatched_old_indices: set[int] = set()
+    unmatched_new_indices: set[int] = set()
+    for key in old_text_counts.keys() | new_text_counts.keys():
+        matched_count = min(old_text_counts[key], new_text_counts[key])
+        unmatched_old_indices.update(old_line_occurrences[key][matched_count:])
+        unmatched_new_indices.update(new_line_occurrences[key][matched_count:])
+
+    def document_text(document: dict[str, Any]) -> str:
+        return " ".join(_normalise_text(line) for line in document["lines"])
+
+    old_document_text = document_text(before_doc)
+    new_document_text = document_text(after_doc)
+
+    def preserved_across_lines(
+        line: str,
+        source_text: str,
+        counterpart_text: str,
+    ) -> bool:
+        normalized = _normalise_text(line)
+        if not normalized:
+            return False
+        pattern = rf"(?<!\w){re.escape(normalized)}(?!\w)"
+        source_count = len(re.findall(pattern, source_text))
+        counterpart_count = len(re.findall(pattern, counterpart_text))
+        return counterpart_count >= source_count and counterpart_count > 0
+
     matcher = difflib.SequenceMatcher(
         a=[_normalise_text(line) for line in old_lines],
         b=[_normalise_text(line) for line in new_lines],
@@ -630,15 +676,27 @@ def compare_documents(
             continue
         old_chunk = [
             (line, before_doc["line_pages"][line_index])
-            for line_index, line in enumerate(old_lines[old_start:old_end], start=old_start)
-            if line not in before_doc["key_value_lines"]
-            and line not in before_doc["table_rows"]
+            for line_index, line in enumerate(
+                old_lines[old_start:old_end], start=old_start
+            )
+            if line_index in unmatched_old_indices
+            and not preserved_across_lines(
+                line,
+                old_document_text,
+                new_document_text,
+            )
         ]
         new_chunk = [
             (line, after_doc["line_pages"][line_index])
-            for line_index, line in enumerate(new_lines[new_start:new_end], start=new_start)
-            if line not in after_doc["key_value_lines"]
-            and line not in after_doc["table_rows"]
+            for line_index, line in enumerate(
+                new_lines[new_start:new_end], start=new_start
+            )
+            if line_index in unmatched_new_indices
+            and not preserved_across_lines(
+                line,
+                new_document_text,
+                old_document_text,
+            )
         ]
         if not old_chunk and not new_chunk:
             continue

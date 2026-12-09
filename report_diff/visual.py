@@ -20,7 +20,9 @@ def _finding_terms(finding: dict[str, Any], side: PageSide) -> list[str]:
     terms: list[str] = []
 
     if title.startswith("Key field ") and ": " in title:
-        terms.append(title.split(": ", 1)[1].replace("_", " "))
+        field_label = title.split(": ", 1)[1].replace("_", " ")
+        if len(_normalise_text(field_label)) >= 4:
+            terms.append(field_label)
     if title.startswith("Required text missing after change: "):
         terms.append(title.removeprefix("Required text missing after change: "))
     if title.startswith("Required footer moved out of footer zone: "):
@@ -91,6 +93,18 @@ def _highlight_regions(
     ):
         return [], "page"
 
+    if title == "Report text changed":
+        source_text = _normalise_text(str(finding.get(side, "")))
+        if source_text:
+            counterpart_text = _normalise_text(
+                " ".join(line["text"] for line in counterpart_lines)
+            )
+            if re.search(
+                rf"(?<!\w){re.escape(source_text)}(?!\w)",
+                counterpart_text,
+            ):
+                return [], "none"
+
     terms = _finding_terms(finding, side)
     if title == "Text blocks overlap":
         matched_lines = []
@@ -142,12 +156,17 @@ def render_finding_page(
     counterpart_page_number = finding.get(
         "after_page" if side == "before" else "before_page"
     )
-    counterpart_lines = (
-        counterpart_ir["pages"][counterpart_page_number - 1]["lines"]
-        if isinstance(counterpart_page_number, int)
-        and 1 <= counterpart_page_number <= counterpart_ir["page_count"]
-        else []
-    )
+    if str(finding.get("title", "")) == "Report text changed":
+        counterpart_lines = [
+            line for page in counterpart_ir["pages"] for line in page["lines"]
+        ]
+    else:
+        counterpart_lines = (
+            counterpart_ir["pages"][counterpart_page_number - 1]["lines"]
+            if isinstance(counterpart_page_number, int)
+            and 1 <= counterpart_page_number <= counterpart_ir["page_count"]
+            else []
+        )
 
     with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
         if page_number > document.page_count:
