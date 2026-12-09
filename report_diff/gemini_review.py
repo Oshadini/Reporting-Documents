@@ -261,7 +261,8 @@ def review_findings_against_requirements(
         model,
         prompt,
         types.GenerateContentConfig(
-            temperature=0.1,
+            temperature=0.0,
+            seed=0,
             max_output_tokens=4096,
             response_mime_type="application/json",
         ),

@@ -16,6 +16,22 @@ def make_pdf(lines):
 
 
 class StreamlitAppTests(unittest.TestCase):
+    def setUp(self):
+        self.demo_pdfs = {
+            "Before.pdf": make_pdf(["Sample report", "Version A", "Member FDIC"]),
+            "After.pdf": make_pdf(["Sample report", "Version B"]),
+        }
+        original_read_bytes = Path.read_bytes
+
+        def read_demo_pdf(path):
+            if path.parent.name == "demo_pdfs" and path.name in self.demo_pdfs:
+                return self.demo_pdfs[path.name]
+            return original_read_bytes(path)
+
+        patcher = patch.object(Path, "read_bytes", read_demo_pdf)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_jira_requirements_page_is_available_without_changing_main_comparison(self):
         app_path = Path(__file__).parents[1] / "app.py"
         app = AppTest.from_file(str(app_path), default_timeout=30).run()
@@ -247,6 +263,23 @@ class StreamlitAppTests(unittest.TestCase):
             )
         )
 
+    def test_builtin_demo_pair_uses_local_before_and_after_pdfs(self):
+        app_path = Path(__file__).parents[1] / "app.py"
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            app = AppTest.from_file(str(app_path), default_timeout=30).run()
+            next(
+                button
+                for button in app.button
+                if button.label == "Compare built-in demo pair"
+            ).click().run()
+
+        self.assertFalse(app.exception)
+        comparison_result = app.session_state["comparison_result"]
+        self.assertEqual(comparison_result["before_pdf"], self.demo_pdfs["Before.pdf"])
+        self.assertEqual(comparison_result["after_pdf"], self.demo_pdfs["After.pdf"])
+        self.assertEqual(comparison_result["before_name"], "Before.pdf")
+        self.assertEqual(comparison_result["after_name"], "After.pdf")
+
     def test_existing_comparison_without_gemini_status_fields_renders(self):
         app_path = Path(__file__).parents[1] / "app.py"
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
@@ -329,7 +362,13 @@ class StreamlitAppTests(unittest.TestCase):
             for widget in app.multiselect
             if widget.label == "Filter gap categories"
         )
-        category_filter.set_value(["Header/Footer"]).run()
+        findings_dataframe = next(
+            dataframe
+            for dataframe in app.dataframe
+            if "category" in dataframe.value.columns
+        )
+        selected_category = findings_dataframe.value["category"].iloc[0]
+        category_filter.set_value([selected_category]).run()
 
         self.assertFalse(app.exception)
         self.assertEqual(len(app.dataframe), 2)
@@ -342,7 +381,7 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertTrue(findings_dataframe.value["Finding ID"].is_unique)
         self.assertEqual(
             set(findings_dataframe.value["category"]),
-            {"Header/Footer"},
+            {selected_category},
         )
         self.assertTrue(
             any("Showing latest comparison" in item.value for item in app.caption)

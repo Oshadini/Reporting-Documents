@@ -179,7 +179,10 @@ class GeminiReviewTests(unittest.TestCase):
             )
 
         self.assertEqual(assessment, response)
-        prompt = client.models.generate_content.call_args.kwargs["contents"]
+        request = client.models.generate_content.call_args.kwargs
+        prompt = request["contents"]
+        self.assertEqual(request["config"].temperature, 0.0)
+        self.assertEqual(request["config"].seed, 0)
         self.assertIn(
             "Removal of a data field/row is explicitly defined as a valid gap.",
             prompt,

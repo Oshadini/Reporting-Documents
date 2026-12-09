@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-import pymupdf as fitz
 import streamlit as st
 from google.genai.errors import APIError
 from streamlit.errors import StreamlitSecretNotFoundError
@@ -65,43 +64,44 @@ with new_file:
         "After change (candidate PDF)", type=["pdf"], key="after"
     )
 
-with st.expander("Try the built-in synthetic statement example"):
+demo_before_path = ROOT / "demo_pdfs" / "Before.pdf"
+demo_after_path = ROOT / "demo_pdfs" / "After.pdf"
+demo_load_error = (
+    "Could not read the built-in demo PDFs. Check that "
+    f"{demo_before_path} and {demo_after_path} exist and are readable."
+)
+try:
+    demo_pair = (demo_before_path.read_bytes(), demo_after_path.read_bytes())
+except OSError as exc:
+    demo_pair = None
+    demo_load_error = f"{demo_load_error} Details: {exc}"
+
+with st.expander("Try the built-in PDF pair"):
     st.write(
-        "This generated pair contains a wrong closing balance and a missing footer. "
+        "This pair uses the local Before.pdf and After.pdf files in the demo_pdfs folder. "
         "When configured, Gemini receives redacted finding snippets, not the PDF."
     )
+    if demo_pair is not None:
+        demo_cols = st.columns(2)
+        demo_cols[0].download_button(
+            f"Download {demo_before_path.name}",
+            demo_pair[0],
+            demo_before_path.name,
+            "application/pdf",
+        )
+        demo_cols[1].download_button(
+            f"Download {demo_after_path.name}",
+            demo_pair[1],
+            demo_after_path.name,
+            "application/pdf",
+        )
+if demo_pair is None:
+    st.error(demo_load_error)
 
-    def create_demo_pdf(closing_balance: str, include_footer: bool) -> bytes:
-        document = fitz.open()
-        page = document.new_page()
-        lines = [
-            "NORTHSTAR BANK - ACCOUNT STATEMENT",
-            "Statement Period: 2026-01-01 to 2026-01-31",
-            "Account Number: 123456789012",
-            "Opening Balance: 12,500.00",
-            "Total Credits: 1,000.00",
-            "Total Debits: 50.00",
-            f"Closing Balance: {closing_balance}",
-            "2026-01-03  Salary Credit  1,000.00",
-            "2026-01-04  Monthly Fee  -50.00",
-        ]
-        for index, line in enumerate(lines):
-            page.insert_text((72, 72 + index * 22), line, fontsize=11)
-        if include_footer:
-            page.insert_text((72, page.rect.height - 30), "Member FDIC", fontsize=9)
-        return document.tobytes()
-
-    demo_before = create_demo_pdf("13,450.00", True)
-    demo_after = create_demo_pdf("13,405.00", False)
-    demo_cols = st.columns(2)
-    demo_cols[0].download_button(
-        "Download before.pdf", demo_before, "before.pdf", "application/pdf"
-    )
-    demo_cols[1].download_button(
-        "Download after.pdf", demo_after, "after.pdf", "application/pdf"
-    )
-
-run_demo = st.button("Compare built-in demo pair")
+run_demo = st.button(
+    "Compare built-in demo pair",
+    disabled=demo_pair is None,
+)
 run_uploads = st.button("Compare uploaded PDFs", type="primary")
 
 if run_demo or run_uploads:
@@ -111,8 +111,11 @@ if run_demo or run_uploads:
     st.session_state["show_deterministic_comparison"] = False
     st.session_state["show_visual_review"] = False
     if run_demo:
-        before_bytes, after_bytes = demo_before, demo_after
-        before_name, after_name = "before.pdf", "after.pdf"
+        if demo_pair is None:
+            st.error(demo_load_error)
+            st.stop()
+        before_bytes, after_bytes = demo_pair
+        before_name, after_name = demo_before_path.name, demo_after_path.name
     elif before_upload is None or after_upload is None:
         st.error("Upload both the before and after PDF files.")
         st.stop()

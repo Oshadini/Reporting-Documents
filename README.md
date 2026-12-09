@@ -112,11 +112,11 @@ python -m unittest discover -s tests
 
 ## Demo inputs
 
-Open **Try the built-in synthetic statement example** in the app and use the
-download buttons to save `before.pdf` and `after.pdf`, or click **Compare
-built-in demo pair** directly. The after-version deliberately has an incorrect
-closing balance and a missing `Member FDIC` footer. The arithmetic check and
-required-footer rule should flag both.
+The built-in demo pair reads `demo_pdfs/Before.pdf` and `demo_pdfs/After.pdf`.
+Place the PDFs in that folder, then click **Compare built-in demo pair**. The
+**Try the built-in PDF pair** expander also provides download buttons for those
+files. These local PDF files are ignored by Git; provide them separately in any
+environment where you want to run the built-in comparison.
 
 ## Gemini and sensitive banking data
 
