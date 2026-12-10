@@ -203,8 +203,8 @@ if loaded_issue:
             st.write(jira_review["overall_summary"])
 
             outcome_labels = {
-                "expected_by_requirement": "Invalid Gaps based on Jira",
-                "requirement_violation": "Valid Gaps based on Jira",
+                "expected_by_requirement": "Valid Gaps based on Jira",
+                "requirement_violation": "Invalid Gaps based on Jira",
                 "not_specified_or_unclear": "Not specified / unclear Gaps",
             }
             jira_counts = {

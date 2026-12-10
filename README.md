@@ -30,9 +30,10 @@ an API key is configured; the PDFs are never uploaded to Gemini.
   Treat its output as advisory, not a control decision.
 - Adds a separate Jira Cloud page for loading an issue by key or URL. It reads
   the description plus relevant acceptance-criteria/requirement custom fields and
-  optionally asks Gemini whether each PDF finding is expected by Jira, conflicts
-  with an explicit Jira requirement, or is not specified/unclear. Existing
-  deterministic findings are preserved; Jira-based classification is advisory.
+  optionally asks Gemini to assess each PDF finding against Jira. The results
+  display only findings classified as expected by a Jira requirement; other
+  classifications are not shown there. Deterministic findings are preserved,
+  and Jira-based classification is advisory.
 
 This demonstrates the scalable pattern: shared extraction/diff code plus
 configuration for report archetypes, rather than a parser per report type. The
